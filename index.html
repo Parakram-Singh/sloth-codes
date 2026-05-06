@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EduPlan Pro | Persistent Progress OS</title>
+    <style>
+        :root {
+            --slate-50: #f8fafc;
+            --slate-200: #e2e8f0;
+            --slate-800: #1e293b;
+            --indigo-600: #4f46e5;
+            --emerald-600: #059669;
+        }
+
+        body {
+            font-family: 'Inter', system-ui, sans-serif;
+            background-color: var(--slate-50);
+            color: var(--slate-800);
+            margin: 0;
+            display: flex;
+        }
+
+        /* --- Sidebar --- */
+        nav {
+            width: 340px;
+            background: white;
+            height: 100vh;
+            border-right: 1px solid var(--slate-200);
+            padding: 25px;
+            position: fixed;
+            overflow-y: auto;
+            box-sizing: border-box;
+        }
+
+        .input-group { margin-bottom: 20px; padding-bottom: 15px; border-bottom: 1px solid #f1f5f9; }
+        label { display: block; font-size: 0.7rem; font-weight: 800; color: #64748b; margin-bottom: 8px; text-transform: uppercase; }
+        
+        input, select { width: 100%; padding: 10px; border: 1px solid var(--slate-200); border-radius: 8px; font-size: 0.9rem; }
+        
+        .btn-generate {
+            width: 100%; padding: 14px; background: var(--indigo-600);
+            color: white; border: none; border-radius: 8px; font-weight: 700; cursor: pointer;
+        }
+
+        /* --- Main Dashboard --- */
+        .main-content { margin-left: 340px; padding: 40px; width: calc(100% - 340px); }
+        .card { background: white; border: 1px solid var(--slate-200); border-radius: 12px; padding: 24px; margin-bottom: 24px; }
+
+        /* --- Interactive Roadmap & Dropdowns --- */
+        .phase-container { border-left: 3px solid var(--indigo-600); padding-left: 20px; margin-bottom: 30px; }
+        .subject-module { background: #f8fafc; border: 1px solid var(--slate-200); border-radius: 8px; margin-bottom: 8px; }
+        .subject-trigger { padding: 12px 15px; cursor: pointer; display: flex; justify-content: space-between; font-weight: 600; }
+        .subject-details { display: none; padding: 0 15px 15px 15px; background: white; }
+        
+        .topic-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #f1f5f9; font-size: 0.85rem; }
+        .topic-item:last-child { border: none; }
+        .topic-check { width: 16px; height: 16px; cursor: pointer; accent-color: var(--indigo-600); }
+
+        /* --- Timetable --- */
+        table { width: 100%; border-collapse: collapse; }
+        td, th { padding: 15px; text-align: left; border-bottom: 1px solid #f1f5f9; }
+        .tt-check { width: 20px; height: 20px; cursor: pointer; accent-color: var(--emerald-600); }
+        .completed-row { opacity: 0.4; text-decoration: line-through; background: #f9fafb; }
+        
+        .badge { padding: 4px 8px; border-radius: 4px; font-size: 0.7rem; font-weight: 700; }
+        .b-study { background: #e0f2fe; color: #0369a1; }
+        .b-fixed { background: #fee2e2; color: #991b1b; }
+    </style>
+</head>
+<body>
+
+<nav>
+    <h2 style="margin-bottom: 25px;">EduPlan <span style="color:var(--indigo-600)">OS</span></h2>
+    
+    <div class="input-group">
+        <label>Examination</label>
+        <select id="examSelect">
+            <option value="UPSC">UPSC Civil Services</option>
+            <option value="JEE">JEE (Mains/Adv)</option>
+            <option value="NEET">NEET UG</option>
+            <option value="10th">Grade 10 Board</option>
+            <option value="12th">Grade 12 Board</option>
+        </select>
+    </div>
+
+    <div class="input-group">
+        <label>Exam Date</label>
+        <input type="date" id="examDate">
+    </div>
+
+    <div class="input-group">
+        <label>Routine Options</label>
+        <div style="font-size: 0.8rem;">
+            <input type="checkbox" id="noSch"> No School<br>
+            <input type="checkbox" id="noTui"> No Tuition
+        </div>
+    </div>
+
+    <button class="btn-generate" onclick="initiateSystem()">Sync & Build</button>
+    <p style="font-size: 0.6rem; color: #94a3b8; margin-top: 20px; line-height: 1.4;">
+        *Timetable resets daily.<br>*Syllabus progress is saved permanently.
+    </p>
+</nav>
+
+<div class="main-content">
+    <div id="output" style="display: none;">
+        <div class="card">
+            <h3>Syllabus Progress (Permanent Tracker)</h3>
+            <div id="roadmapArea"></div>
+        </div>
+
+        <div class="card">
+            <h3 id="ttHeader">Daily Timetable</h3>
+            <table id="ttTable">
+                <thead>
+                    <tr><th width="40">Done</th><th>Time</th><th>Type</th><th>Session</th></tr>
+                </thead>
+                <tbody id="ttBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    const SYLLABUS_DB = {
+        'UPSC': [
+            { phase: "Foundation", subs: [
+                { name: "Indian Polity", topics: ["Preamble & Parts", "Fundamental Rights", "Parliament", "Judiciary System"], skill: "Constitutional Analysis" },
+                { name: "Modern History", topics: ["1857 Revolt", "INC Formation", "Gandhian Movements", "Post-Independence"], skill: "Historical Context" }
+            ]},
+            { phase: "Strategic", subs: [
+                { name: "Economics", topics: ["Fiscal Policy", "Banking/RBI", "National Income", "Trade"], skill: "Economic Intuition" }
+            ]}
+        ],
+        'JEE': [
+            { phase: "High Weightage", subs: [
+                { name: "Physics: Mechanics", topics: ["NLM", "Work-Energy", "Rotation", "Fluid Dynamics"], skill: "Force Vectors" },
+                { name: "Maths: Calculus", topics: ["Limits", "Integrals", "Differential Equations"], skill: "Graphical Analysis" }
+            ]}
+        ],
+        'NEET': [
+            { phase: "Core Biology", subs: [
+                { name: "Human Physio", topics: ["Digestion", "Circulation", "Excretion", "Nervous System"], skill: "Bio-Logic" },
+                { name: "Genetics", topics: ["Mendel Laws", "Molecular Basis", "Evolution"], skill: "Data Interpretation" }
+            ]}
+        ]
+    };
+
+    function initiateSystem() {
+        const id = document.getElementById('examSelect').value;
+        if(!document.getElementById('examDate').value) return alert("Select Date");
+        
+        document.getElementById('output').style.display = 'block';
+        
+        // Handle Daily Reset for Timetable
+        const lastDate = localStorage.getItem('lastAccessDate');
+        const today = new Date().toDateString();
+        if (lastDate !== today) {
+            localStorage.removeItem('dailyChecklist');
+            localStorage.setItem('lastAccessDate', today);
+        }
+
+        renderRoadmap(id);
+        renderTimetable();
+    }
+
+    function renderRoadmap(examId) {
+        const data = SYLLABUS_DB[examId] || SYLLABUS_DB['UPSC'];
+        let html = '';
+        const savedSyllabus = JSON.parse(localStorage.getItem('permanentSyllabus') || "{}");
+
+        data.forEach(p => {
+            html += `<div class="phase-container"><div style="font-weight:800; color:var(--indigo-600); margin-bottom:10px;">${p.phase} Phase</div>`;
+            p.subs.forEach(sub => {
+                const subId = `sub-${sub.name.replace(/\s/g, '')}`;
+                html += `
+                    <div class="subject-module">
+                        <div class="subject-trigger" onclick="toggleSub('${subId}')">${sub.name} <span>+</span></div>
+                        <div class="subject-details" id="${subId}">
+                            <div style="font-size:0.7rem; color:var(--emerald-600); font-weight:700; margin-bottom:10px;">SKILL: ${sub.skill}</div>
+                            ${sub.topics.map(t => {
+                                const isChecked = savedSyllabus[t] ? 'checked' : '';
+                                return `<div class="topic-item">
+                                    <input type="checkbox" class="topic-check" onchange="savePermanent('${t}')" ${isChecked}>
+                                    <span>${t}</span>
+                                </div>`;
+                            }).join('')}
+                        </div>
+                    </div>`;
+            });
+            html += `</div>`;
+        });
+        document.getElementById('roadmapArea').innerHTML = html;
+    }
+
+    function toggleSub(id) {
+        const el = document.getElementById(id);
+        el.style.display = el.style.display === 'block' ? 'none' : 'block';
+    }
+
+    function savePermanent(topic) {
+        let saved = JSON.parse(localStorage.getItem('permanentSyllabus') || "{}");
+        if (saved[topic]) delete saved[topic];
+        else saved[topic] = true;
+        localStorage.setItem('permanentSyllabus', JSON.stringify(saved));
+    }
+
+    function renderTimetable() {
+        const isWeekend = (new Date().getDay() === 0 || new Date().getDay() === 6);
+        const noSch = document.getElementById('noSch').checked;
+        const savedDaily = JSON.parse(localStorage.getItem('dailyChecklist') || "{}");
+        
+        let slots = isWeekend ? [
+            { t: "09:00 - 12:00", type: "MOCK", act: "Full Length Simulation", b: "b-fixed" },
+            { t: "14:00 - 16:00", type: "REVIEW", act: "Deep Analysis of Paper", b: "b-study" }
+        ] : [
+            { t: "06:30 - 08:00", type: "REVISION", act: "Active Recall Session", b: "b-study" },
+            { t: noSch ? "09:00 - 13:00" : "08:30 - 14:30", type: noSch ? "FOCUS" : "SCHOOL", act: "Deep Learning Block", b: "b-fixed" },
+            { t: "19:00 - 21:00", type: "PRACTICE", act: "Problem Solving Lab", b: "b-study" }
+        ];
+
+        let html = '';
+        slots.forEach((s, i) => {
+            const isDone = savedDaily[i] ? 'checked' : '';
+            const rowClass = savedDaily[i] ? 'completed-row' : '';
+            html += `<tr class="${rowClass}" id="tt-row-${i}">
+                <td><input type="checkbox" class="tt-check" onchange="saveDaily(${i})" ${isDone}></td>
+                <td><b>${s.t}</b></td>
+                <td><span class="badge ${s.b}">${s.type}</span></td>
+                <td>${s.act}</td>
+            </tr>`;
+        });
+        document.getElementById('ttBody').innerHTML = html;
+    }
+
+    function saveDaily(index) {
+        let saved = JSON.parse(localStorage.getItem('dailyChecklist') || "{}");
+        const row = document.getElementById(`tt-row-${index}`);
+        
+        if (saved[index]) {
+            delete saved[index];
+            row.classList.remove('completed-row');
+        } else {
+            saved[index] = true;
+            row.classList.add('completed-row');
+        }
+        localStorage.setItem('dailyChecklist', JSON.stringify(saved));
+    }
+</script>
+
+</body>
+</html>
